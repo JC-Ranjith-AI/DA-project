@@ -1,31 +1,14 @@
--- HOW TO RUN (in this order):
--- 1) run the DROP TABLE and CREATE TABLE lines below (this leaves the tables empty)
--- 2) run load_data.sql (8 clinic INSERTs, then 990 appointment INSERTs)
--- 3) run each TASK section below, one at a time
--- NOTE: the duplicate INSERT in Task 2.1 fails on purpose (Error 1062), so run it on its own.
+-- STEP 3 of 3: run schema.sql first, then load_data.sql, then this file.
 USE noshowguard;
-DROP TABLE IF EXISTS appointments;
-DROP TABLE IF EXISTS clinics;
 
-SHOW TABLES;
-
-CREATE TABLE clinics (
-  clinic_id VARCHAR(5) PRIMARY KEY, clinic_name VARCHAR(40) NOT NULL, city VARCHAR(20) NOT NULL,
-  tier VARCHAR(10), latitude DECIMAL(8,4), longitude DECIMAL(8,4), temp_c DECIMAL(5,1));
-CREATE TABLE appointments (
-  appointment_id VARCHAR(8) PRIMARY KEY, patient_id VARCHAR(8) NOT NULL, clinic_id VARCHAR(5) NOT NULL,
-  booked_on DATE, appt_date DATE, age INT, gender VARCHAR(1), distance_km DECIMAL(5,1), fee_inr INT,
-  booking_channel VARCHAR(10), visit_type VARCHAR(12), reminder_sent VARCHAR(3), prior_no_shows INT,
-  status VARCHAR(10), lead_days INT, no_show INT,
-  FOREIGN KEY (clinic_id) REFERENCES clinics(clinic_id));
-
-  -- TASK 2.1
+-- TASK 2.1
 SELECT (SELECT COUNT(*) FROM clinics) AS clinics,COUNT(*) AS appointments,SUM(no_show) AS no_shows
 FROM appointments;
 
--- duplicate insert (it must FAIL, because A0001 already exists)
+-- Duplicate insert test. Remove the "-- " from the INSERT line and run it alone.
+-- (it must FAIL, because A0001 already exists)
 -- Error Code: 1062. Duplicate entry 'A0001' for key 'appointments.PRIMARY'
-INSERT INTO appointments VALUES('A0001','P1','C01','2025-01-01','2025-01-05',30,'F',5.0,500,'App','Consultation','Yes',0,'Attended',4,0);
+-- INSERT INTO appointments VALUES('A0001','P1','C01','2025-01-01','2025-01-05',30,'F',5.0,500,'App','Consultation','Yes',0,'Attended',4,0);
 
 -- TASK 2.2
 SELECT c.clinic_name,c.city,COUNT(*) AS appointments, SUM(a.no_show) AS no_shows,ROUND(100.0*SUM(a.no_show)/COUNT(*),1) AS no_show_pct
@@ -74,6 +57,7 @@ WITH monthly AS (
 -- task2.5 rank clinics inside each city 
 WITH clinic_rates AS (
                        SELECT c.clinic_name AS clinic ,c.city,
+                       100.0*SUM(a.no_show)/COUNT(*) AS raw_pct,
                        ROUND(100.0*SUM(a.no_show)/COUNT(*),1) AS no_show_pct
                        FROM appointments a
 join clinics c
@@ -81,16 +65,9 @@ ON a.clinic_id=c.clinic_id
 GROUP BY c.clinic_id,c.clinic_name,c.city)
 
                        SELECT clinic,city,no_show_pct,
-                       RANK()OVER(PARTITION BY city ORDER BY no_show_pct DESC) AS rank_in_city,
-                       CASE WHEN no_show_pct>(SELECT 100.0*SUM(no_show)/COUNT(*) FROM appointments) THEN 'above'
-			WHEN no_show_pct<(SELECT 100.0*SUM(no_show)/COUNT(*) FROM appointments) THEN 'below'
+                       RANK()OVER(PARTITION BY city ORDER BY raw_pct DESC) AS rank_in_city,
+                       CASE WHEN raw_pct>(SELECT 100.0*SUM(no_show)/COUNT(*) FROM appointments) THEN 'above'
+			WHEN raw_pct<(SELECT 100.0*SUM(no_show)/COUNT(*) FROM appointments) THEN 'below'
             ELSE 'equal' END AS vs_overall
             FROM clinic_rates
             ORDER BY city,rank_in_city;
-                       
-                       
- 
-            
-
-
-
